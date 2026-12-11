@@ -1,0 +1,143 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Upstream Mycroft AI image
+    # (mycroftai/mimic3 on Docker
+    # Hub), version-pinned to the
+    # 0.2.4 tag for amd64 and
+    # arm64 (verified from the
+    # Docker Hub API), not latest.
+    # The image is bundled
+    # unmodified. Mimic 3 is
+    # AGPL-3.0 licensed (upstream
+    # LICENSE bundled verbatim as
+    # upstream-LICENSE.txt), and
+    # the Mimic 3 and Mycroft
+    # names are trademarks of
+    # their owner (see the .lang,
+    # disclosed in all 26
+    # languages). It is a local
+    # neural text-to-speech
+    # engine in one container,
+    # with no external database.
+    # Note: the upstream image
+    # dates from 2022-11 and the
+    # project is no longer
+    # actively maintained
+    # (disclosed in the .lang).
+    image: mycroftai/mimic3:0.2.4
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The app data folder's data/
+    # subfolder is mounted at
+    # /data and used as HOME and
+    # XDG_DATA_HOME: downloaded
+    # extra voices are stored
+    # under
+    # /data/mycroft/mimic3/voices
+    # and survive restarts. The
+    # default voice
+    # (en_UK/apope_low) is
+    # bundled in the image, so
+    # synthesis works offline
+    # with no download. An empty
+    # folder is safe: first start
+    # creates what it needs
+    # (verified live). Privacy:
+    # downloaded voices stay in
+    # the app data folder; text
+    # you synthesize is processed
+    # locally and is not stored
+    # or sent anywhere by this
+    # package. Deleting the app
+    # data folder deletes the
+    # downloaded voices
+    # (disclosed in all 26
+    # languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+    # Web UI and TTS API:
+    # http://<NAS>:18582/ (59125
+    # inside the container).
+    # There is NO sign-in or
+    # password at all (upstream
+    # design, verified live):
+    # anyone who can reach the
+    # port can use the web UI and
+    # the /api/tts endpoint and
+    # trigger voice downloads.
+    # The HTTP is unencrypted,
+    # so use it only on a trusted
+    # LAN and never expose it to
+    # the internet (see the
+    # .lang, disclosed in all 26
+    # languages).
+    ports:
+      - "18582:59125"
+    # No secret is written in
+    # this file. Third-party API
+    # disclosure: synthesis is
+    # fully local and no
+    # analytics or telemetry is
+    # sent; the only outbound
+    # connection is downloading
+    # an extra voice model from
+    # github.com/MycroftAI/
+    # mimic3-voices (redirecting
+    # to
+    # media.githubusercontent.com)
+    # when you select a voice
+    # that is not bundled yet.
+    # No text or audio is sent
+    # with that download
+    # (disclosed in the .lang in
+    # all 26 languages).
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - HOME=/data
+      - XDG_DATA_HOME=/data
+    # user: "0:0" is DELIBERATE
+    # for the entrypoint wrapper
+    # only: a freshly created,
+    # root-owned app data folder
+    # would otherwise be
+    # unwritable for the image's
+    # unprivileged mimic3 user
+    # (uid 1000), so the wrapper
+    # hands /data to uid 1000
+    # and then drops privileges
+    # with setpriv; the server
+    # itself runs as uid 1000.
+    # This root exemption is
+    # disclosed in the .lang in
+    # all 26 languages.
+    user: "0:0"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /data/mycroft/mimic3/voices
+        chown -R 1000:1000 /data
+        exec setpriv --reuid=1000 --regid=1000 --clear-groups /home/mimic3/app/.venv/bin/python3 -m mimic3_http --voices-dir /data/mycroft/mimic3/voices --host 0.0.0.0 --port 59125
+    # Healthcheck: the web UI
+    # must answer on loopback.
+    # The image has no curl or
+    # wget (verified live), so
+    # the probe uses the system
+    # python3 with urllib. Proxy
+    # variables are unset first
+    # so the probe always goes
+    # directly to loopback.
+    healthcheck:
+      test: ["CMD-SHELL", "unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; python3 -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:59125/',timeout=5).status==200 else 1)\" || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+x-app-meta:
+  web:
+    port: 18582
+    protocol: http
