@@ -97,30 +97,23 @@ services:
       - TZ=${TZ:-Asia/Shanghai}
       - HOME=/data
       - XDG_DATA_HOME=/data
-    # user: "0:0" is DELIBERATE
-    # for the entrypoint wrapper
-    # only: a freshly created,
-    # root-owned app data folder
-    # would otherwise be
-    # unwritable for the image's
-    # unprivileged mimic3 user
-    # (uid 1000), so the wrapper
-    # hands /data to uid 1000
-    # and then drops privileges
-    # with setpriv; the server
-    # itself runs as uid 1000.
-    # This root exemption is
-    # disclosed in the .lang in
-    # all 26 languages.
-    user: "0:0"
+    # Non-root (V1 rectification):
+    # the wrapper creates the
+    # voices folder in the app
+    # data folder (which the
+    # installer gives to uid
+    # 1000, the image's
+    # unprivileged mimic3 user)
+    # and the server itself runs
+    # as uid 1000, never as root.
+    user: "1000:1000"
     entrypoint:
       - /bin/sh
       - -c
       - |
         set -e
         mkdir -p /data/mycroft/mimic3/voices
-        chown -R 1000:1000 /data
-        exec setpriv --reuid=1000 --regid=1000 --clear-groups /home/mimic3/app/.venv/bin/python3 -m mimic3_http --voices-dir /data/mycroft/mimic3/voices --host 0.0.0.0 --port 59125
+        exec /home/mimic3/app/.venv/bin/python3 -m mimic3_http --voices-dir /data/mycroft/mimic3/voices --host 0.0.0.0 --port 59125
     # Healthcheck: the web UI
     # must answer on loopback.
     # The image has no curl or
